@@ -18,7 +18,7 @@ export default defineConfig({
       { text: 'Главная', link: '/learn/' },
       { text: 'Проекты', collapsed: false, items: [
         { text: 'Проект 1. Учёт личных финансов', link: '/projects/personal-finance' },
-        { text: 'Проект 2 — В разработке' },
+        { text: 'Проект 2. Трекер откликов', link: '/projects/job-application-tracker' },
         { text: 'Проект 3 — В разработке' },
       ]},
       { text: 'Теория', collapsed: false, items: [

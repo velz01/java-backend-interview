@@ -1,0 +1,626 @@
+openapi: 3.1.1
+info:
+  title: Трекер откликов
+  version: 0.1.0
+servers:
+  - url: /
+paths:
+  /api/applications:
+    post:
+      operationId: createApplication
+      summary: Добавить отклик
+      description: Новый отклик получает APPLIED, scheduledAt равен null, история пуста.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApplication'
+            examples:
+              vacancy:
+                value:
+                  company: Пример Софт
+                  position: Java Developer
+                  vacancyUrl: https://jobs.example.com/vacancies/42
+                  appliedOn: '2026-11-16'
+              directMessage:
+                summary: Без ссылки и даты
+                value:
+                  company: Пример Софт
+                  position: Java Developer
+      responses:
+        '201':
+          description: Карточка нового отклика.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationCard'
+              examples:
+                created:
+                  value:
+                    id: 42
+                    company: Пример Софт
+                    position: Java Developer
+                    vacancyUrl: https://jobs.example.com/vacancies/42
+                    appliedOn: '2026-11-16'
+                    status: APPLIED
+                    scheduledAt: null
+                    history: []
+        '400':
+          description: Некорректный JSON или данные отклика.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: POST /api/applications с {"position":"Java Developer"}
+                  value:
+                    code: INVALID_REQUEST
+                    message: Укажи название компании.
+    get:
+      operationId: listApplications
+      summary: Получить список
+      description: Без фильтра верни все отклики. Сортируй по appliedOn по убыванию, затем по id по убыванию.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Фильтр по текущему статусу.
+          schema:
+            $ref: '#/components/schemas/Status'
+          example: TECHNICAL_INTERVIEW
+      responses:
+        '200':
+          description: Список откликов.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApplicationSummary'
+              examples:
+                matching:
+                  value:
+                    - id: 42
+                      company: Пример Софт
+                      position: Java Developer
+                      appliedOn: '2026-11-16'
+                      status: TECHNICAL_INTERVIEW
+                empty:
+                  value: []
+        '400':
+          description: Неизвестный статус фильтра.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: GET /api/applications?status=OFFER
+                  value:
+                    code: INVALID_REQUEST
+                    message: Неизвестный статус фильтра OFFER.
+  /api/applications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      operationId: getApplication
+      summary: Получить карточку
+      description: Верни карточку со всей историей, в том числе после отказа.
+      responses:
+        '200':
+          description: Карточка отклика.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationCard'
+              examples:
+                rejected:
+                  value: &id001
+                    id: 42
+                    company: Пример Софт
+                    position: Java Developer
+                    vacancyUrl: null
+                    appliedOn: '2026-11-16'
+                    status: REJECTED
+                    scheduledAt: null
+                    history:
+                      - type: STATUS_CHANGED
+                        occurredAt: '2026-11-17T09:00:00Z'
+                        fromStatus: APPLIED
+                        toStatus: REJECTED
+                        scheduledAt: null
+                afterRescheduling:
+                  value: &id002
+                    id: 42
+                    company: Пример Софт
+                    position: Java Developer
+                    vacancyUrl: https://jobs.example.com/vacancies/42
+                    appliedOn: '2026-11-16'
+                    status: TECHNICAL_INTERVIEW
+                    scheduledAt: '2026-11-25T16:30:00+04:00'
+                    history:
+                      - type: STATUS_CHANGED
+                        occurredAt: '2026-11-17T09:00:00Z'
+                        fromStatus: APPLIED
+                        toStatus: HR_CONTACT
+                        scheduledAt: null
+                      - type: STATUS_CHANGED
+                        occurredAt: '2026-11-19T10:00:00Z'
+                        fromStatus: HR_CONTACT
+                        toStatus: TECHNICAL_INTERVIEW
+                        scheduledAt: '2026-11-24T15:00:00+04:00'
+                      - type: MEETING_RESCHEDULED
+                        occurredAt: '2026-11-20T10:00:00Z'
+                        status: TECHNICAL_INTERVIEW
+                        previousScheduledAt: '2026-11-24T15:00:00+04:00'
+                        scheduledAt: '2026-11-25T16:30:00+04:00'
+        '400':
+          description: Некорректный ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: GET /api/applications/0
+                  value:
+                    code: INVALID_REQUEST
+                    message: Некорректный ID отклика.
+        '404':
+          description: Отклик не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: GET /api/applications/999
+                  value:
+                    code: APPLICATION_NOT_FOUND
+                    message: Отклик с ID 999 не найден.
+  /api/applications/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    patch:
+      operationId: changeApplicationStatus
+      summary: Сменить этап
+      description: |-
+        Разрешены переходы вперёд с пропуском промежуточных этапов по порядку APPLIED → HR_CONTACT → SCREENING → TECHNICAL_INTERVIEW → FINAL_INTERVIEW. Отказ возможен с любого активного этапа. Возврат назад, повтор статуса и смена статуса после отказа дают 409.
+        Для этапа со встречей передай scheduledAt. На других этапах опусти это поле. Сохрани новую карточку и событие STATUS_CHANGED одной транзакцией. При ошибке оба изменения откатываются. Время прежней встречи остаётся в истории.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeStatus'
+            examples:
+              interview:
+                value:
+                  status: TECHNICAL_INTERVIEW
+                  scheduledAt: '2026-11-24T15:00:00+04:00'
+              hrContact:
+                value:
+                  status: HR_CONTACT
+              rejection:
+                value:
+                  status: REJECTED
+      responses:
+        '200':
+          description: Обновлённая карточка.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationCard'
+              examples:
+                interview:
+                  value:
+                    id: 42
+                    company: Пример Софт
+                    position: Java Developer
+                    vacancyUrl: https://jobs.example.com/vacancies/42
+                    appliedOn: '2026-11-16'
+                    status: TECHNICAL_INTERVIEW
+                    scheduledAt: '2026-11-24T15:00:00+04:00'
+                    history:
+                      - type: STATUS_CHANGED
+                        occurredAt: '2026-11-17T09:00:00Z'
+                        fromStatus: APPLIED
+                        toStatus: HR_CONTACT
+                        scheduledAt: null
+                      - type: STATUS_CHANGED
+                        occurredAt: '2026-11-19T10:00:00Z'
+                        fromStatus: HR_CONTACT
+                        toStatus: TECHNICAL_INTERVIEW
+                        scheduledAt: '2026-11-24T15:00:00+04:00'
+                rejection:
+                  value: *id001
+        '400':
+          description: Некорректный ID, JSON, статус или время встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/42/status с {"status":"TECHNICAL_INTERVIEW"}
+                  value:
+                    code: INVALID_REQUEST
+                    message: Укажи дату и время технического собеседования.
+        '404':
+          description: Отклик не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/999/status с {"status":"REJECTED"}
+                  value:
+                    code: APPLICATION_NOT_FOUND
+                    message: Отклик с ID 999 не найден.
+        '409':
+          description: Переход запрещён для текущего статуса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/42/status с {"status":"HR_CONTACT"}, когда отклик уже в
+                    REJECTED
+                  value:
+                    code: INVALID_STATUS_TRANSITION
+                    message: Нельзя изменить статус после отказа.
+  /api/applications/{id}/meeting:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    patch:
+      operationId: rescheduleApplicationMeeting
+      summary: Перенести встречу
+      description: Перенос возможен при наличии встречи текущего этапа. Статус сохраняется. Обнови время и
+        запиши событие MEETING_RESCHEDULED одной транзакцией. Если новое время обозначает тот же момент, верни
+        текущую карточку без новой записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RescheduleMeeting'
+            examples:
+              reschedule:
+                value:
+                  scheduledAt: '2026-11-25T16:30:00+04:00'
+      responses:
+        '200':
+          description: Карточка отклика после переноса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationCard'
+              examples:
+                rescheduled:
+                  value: *id002
+        '400':
+          description: Некорректный ID, JSON или новое время встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/42/meeting с {"scheduledAt":"2026-11-25"}
+                  value:
+                    code: INVALID_REQUEST
+                    message: Укажи новое время встречи с часовым смещением.
+        '404':
+          description: Отклик не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/999/meeting с {"scheduledAt":"2026-11-25T16:30:00+04:00"}
+                  value:
+                    code: APPLICATION_NOT_FOUND
+                    message: Отклик с ID 999 не найден.
+        '409':
+          description: У текущего этапа нет встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: PATCH /api/applications/42/meeting с {"scheduledAt":"2026-11-25T16:30:00+04:00"},
+                    когда отклик в HR_CONTACT
+                  value:
+                    code: NO_CURRENT_MEETING
+                    message: На текущем этапе нет назначенной встречи.
+  /api/statistics:
+    get:
+      operationId: getStatistics
+      summary: Получить статистику
+      description: Отбери отклики по appliedOn в диапазоне от from до to включительно. Считай уникальные отклики
+        по toStatus событий STATUS_CHANGED за всю их историю, включая записи после конца периода. Пропущенные
+        этапы не учитываются. Отказ сохраняет уже пройденные этапы. Перенос не увеличивает счётчики.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Начало периода включительно.
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+          example: '2026-11-16'
+        - name: to
+          in: query
+          required: true
+          description: Конец периода включительно. Не раньше from.
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+          example: '2026-11-22'
+      responses:
+        '200':
+          description: Число откликов и счётчики по этапам.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statistics'
+              examples:
+                assignment:
+                  value:
+                    totalApplications: 4
+                    hrContact: 3
+                    screening: 1
+                    technicalInterview: 1
+                    finalInterview: 1
+                emptyPeriod:
+                  value:
+                    totalApplications: 0
+                    hrContact: 0
+                    screening: 0
+                    technicalInterview: 0
+                    finalInterview: 0
+        '400':
+          description: Одна из дат отсутствует, некорректна или from позже to.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sample:
+                  summary: GET /api/statistics?from=2026-11-22&to=2026-11-16
+                  value:
+                    code: INVALID_REQUEST
+                    message: Дата начала периода должна быть не позже даты конца.
+components:
+  parameters:
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      description: ID отклика.
+      schema:
+        $ref: '#/components/schemas/ApplicationId'
+      example: 42
+  schemas:
+    ApplicationId:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    CalendarDate:
+      type: string
+      format: date
+      description: Календарная дата YYYY-MM-DD.
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 с Z или числовым смещением. Ответ может вернуть тот же момент в UTC.
+    VacancyUrl:
+      type: string
+      format: uri
+      pattern: ^https?://[^\s]+$
+      description: Абсолютный URL со схемой http или https.
+    NonBlankText:
+      type: string
+      pattern: \S
+      description: Непустая строка. Пробелы по краям удаляются.
+    Status:
+      type: string
+      enum:
+        - APPLIED
+        - HR_CONTACT
+        - SCREENING
+        - TECHNICAL_INTERVIEW
+        - FINAL_INTERVIEW
+        - REJECTED
+      description: |
+        - APPLIED — Отклик отправлен
+        - HR_CONTACT — Контакт с HR
+        - SCREENING — Скрининг
+        - TECHNICAL_INTERVIEW — Техническое собеседование
+        - FINAL_INTERVIEW — Финальное интервью
+        - REJECTED — Отказ
+    MeetingStatus:
+      type: string
+      enum:
+        - SCREENING
+        - TECHNICAL_INTERVIEW
+        - FINAL_INTERVIEW
+    CreateApplication:
+      type: object
+      required:
+        - company
+        - position
+      properties:
+        company:
+          $ref: '#/components/schemas/NonBlankText'
+        position:
+          $ref: '#/components/schemas/NonBlankText'
+        vacancyUrl:
+          $ref: '#/components/schemas/VacancyUrl'
+        appliedOn:
+          $ref: '#/components/schemas/CalendarDate'
+          description: Если поле опущено, используется текущая календарная дата по Москве (Europe/Moscow).
+    ApplicationSummary:
+      type: object
+      required:
+        - id
+        - company
+        - position
+        - appliedOn
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/ApplicationId'
+        company:
+          $ref: '#/components/schemas/NonBlankText'
+        position:
+          $ref: '#/components/schemas/NonBlankText'
+        appliedOn:
+          $ref: '#/components/schemas/CalendarDate'
+        status:
+          $ref: '#/components/schemas/Status'
+    ApplicationCard:
+      allOf:
+        - $ref: '#/components/schemas/ApplicationSummary'
+        - type: object
+          required:
+            - vacancyUrl
+            - scheduledAt
+            - history
+          properties:
+            vacancyUrl:
+              anyOf:
+                - $ref: '#/components/schemas/VacancyUrl'
+                - type: 'null'
+            scheduledAt:
+              anyOf:
+                - $ref: '#/components/schemas/Timestamp'
+                - type: 'null'
+              description: Время встречи текущего этапа. Для APPLIED, HR_CONTACT и REJECTED возвращается null.
+            history:
+              type: array
+              items:
+                oneOf:
+                  - $ref: '#/components/schemas/StatusChanged'
+                  - $ref: '#/components/schemas/MeetingRescheduled'
+              description: События в порядке записи. Для нового отклика возвращается пустой массив.
+    ChangeStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/Status'
+        scheduledAt:
+          $ref: '#/components/schemas/Timestamp'
+      additionalProperties: false
+      if:
+        properties:
+          status:
+            $ref: '#/components/schemas/MeetingStatus'
+      then:
+        required:
+          - scheduledAt
+      else:
+        not:
+          required:
+            - scheduledAt
+    RescheduleMeeting:
+      type: object
+      required:
+        - scheduledAt
+      properties:
+        scheduledAt:
+          $ref: '#/components/schemas/Timestamp'
+    StatusChanged:
+      type: object
+      required:
+        - type
+        - occurredAt
+        - fromStatus
+        - toStatus
+        - scheduledAt
+      properties:
+        type:
+          const: STATUS_CHANGED
+        occurredAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: Момент смены статуса.
+        fromStatus:
+          $ref: '#/components/schemas/Status'
+        toStatus:
+          $ref: '#/components/schemas/Status'
+        scheduledAt:
+          anyOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+          description: Время, назначенное при переходе, или null. Перенос встречи не меняет это событие.
+    MeetingRescheduled:
+      type: object
+      required:
+        - type
+        - occurredAt
+        - status
+        - previousScheduledAt
+        - scheduledAt
+      properties:
+        type:
+          const: MEETING_RESCHEDULED
+        occurredAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: Момент переноса встречи.
+        status:
+          $ref: '#/components/schemas/MeetingStatus'
+        previousScheduledAt:
+          $ref: '#/components/schemas/Timestamp'
+        scheduledAt:
+          $ref: '#/components/schemas/Timestamp'
+    Statistics:
+      type: object
+      required:
+        - totalApplications
+        - hrContact
+        - screening
+        - technicalInterview
+        - finalInterview
+      properties:
+        totalApplications:
+          type: integer
+          minimum: 0
+          description: Все отклики за период.
+        hrContact:
+          type: integer
+          minimum: 0
+          description: Дошли до контакта с HR.
+        screening:
+          type: integer
+          minimum: 0
+          description: Дошли до скрининга.
+        technicalInterview:
+          type: integer
+          minimum: 0
+          description: Дошли до технического собеседования.
+        finalInterview:
+          type: integer
+          minimum: 0
+          description: Дошли до финального интервью.
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - APPLICATION_NOT_FOUND
+            - INVALID_STATUS_TRANSITION
+            - NO_CURRENT_MEETING
+        message:
+          type: string
+          description: Сообщение для пользователя. Фронтенд определяет тип ошибки по code.
