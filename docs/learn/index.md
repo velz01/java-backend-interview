@@ -19,16 +19,15 @@ outline: false
 ## Первый модуль — Основы Java
 Основы языка, многопоточность, стримы и практические задания.
 
-- [Java Core](/learn/java-core) — 62 вопросов
+- [Java Core](/learn/java-core) — 61 вопрос
 - [ООП](/learn/oop) — 7 вопросов
-- [Collections](/learn/collections) — 83 вопросов
+- [Collections](/learn/collections) — 43 вопроса
 - [Generics](/learn/generics) — 5 вопросов
-- [Exceptions](/learn/exceptions) — 20 вопросов
-- [JVM и память](/learn/jvm) — 20 вопросов
-- [Multithreading](/learn/multithreading) — 78 вопросов
-- [Java 8+](/learn/java8) — 22 вопросов
-- [Functional](/learn/functional) — 7 вопросов
-- [Stream API](/learn/stream-api) — 11 вопросов
+- [Exceptions](/learn/exceptions) — 15 вопросов
+- [JVM и память](/learn/jvm) — 8 вопросов
+- [Multithreading](/learn/multithreading) — 37 вопросов
+- [Functional](/learn/functional) — 4 вопроса
+- [Stream API](/learn/stream-api) — 10 вопросов
 - [Live Coding — Java / Алгоритмы](/learn/live-java) — 9 заданий
 - [Code Review — Java](/learn/review-java) — 4 заданий
 - [Live Coding — Многопоточность](/learn/live-multithreading) — 6 заданий

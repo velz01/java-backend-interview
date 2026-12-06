@@ -30,7 +30,6 @@ export default defineConfig({
           { text: 'Exceptions', link: '/learn/exceptions' },
           { text: 'JVM и память', link: '/learn/jvm' },
           { text: 'Multithreading', link: '/learn/multithreading' },
-          { text: 'Java 8+', link: '/learn/java8' },
           { text: 'Functional', link: '/learn/functional' },
           { text: 'Stream API', link: '/learn/stream-api' },
           { text: 'Live Coding — Java / Алгоритмы', link: '/learn/live-java' },
