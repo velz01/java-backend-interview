@@ -19,7 +19,7 @@ export default defineConfig({
       { text: 'Проекты', collapsed: false, items: [
         { text: 'Проект 1. Учёт личных финансов', link: '/projects/personal-finance' },
         { text: 'Проект 2. Трекер откликов', link: '/projects/job-application-tracker' },
-        { text: 'Проект 3 — В разработке' },
+        { text: 'Проект 3. Онлайн-банк MiniBank', link: '/projects/minibank' },
       ]},
       { text: 'Теория', collapsed: false, items: [
         { text: 'Первый модуль — Основы Java', collapsed: true, items: [
