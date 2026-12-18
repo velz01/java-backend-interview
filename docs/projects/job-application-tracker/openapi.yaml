@@ -464,6 +464,7 @@ components:
         appliedOn:
           $ref: '#/components/schemas/CalendarDate'
           description: Если поле опущено, используется текущая календарная дата по Москве (Europe/Moscow).
+            Можно указать дату в прошлом или будущем.
     ApplicationSummary:
       type: object
       required:
@@ -517,6 +518,8 @@ components:
           $ref: '#/components/schemas/Status'
         scheduledAt:
           $ref: '#/components/schemas/Timestamp'
+          description: Допускается прошлое или будущее время. Дополнительной проверки взаимного порядка
+            даты отклика и дат встреч нет.
       additionalProperties: false
       if:
         properties:
@@ -536,6 +539,8 @@ components:
       properties:
         scheduledAt:
           $ref: '#/components/schemas/Timestamp'
+          description: Допускается прошлое или будущее время. Дополнительной проверки взаимного порядка
+            даты отклика и дат встреч нет.
     StatusChanged:
       type: object
       required:
