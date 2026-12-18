@@ -1,0 +1,1377 @@
+openapi: 3.1.1
+info:
+  title: MiniBank — внешнее API
+  version: 0.1.0
+  description: 'Контракт фронтенда с Banking Service. Все защищённые операции используют заголовок Authorization:
+    Bearer <accessToken>. Запросы с телом и ответы с данными используют application/json. Денежные суммы
+    передаются строками в рублях с двумя знаками после точки.'
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Вход и регистрация
+  - name: Главная
+  - name: Счета
+  - name: Переводы
+  - name: Платежи
+  - name: История операций
+  - name: Кешбэк
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - Вход и регистрация
+      operationId: register
+      summary: Зарегистрироваться
+      description: Создаёт пользователя и основной счёт с нулевым балансом. Для начала сессии вызови вход.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+            example:
+              firstName: Анна
+              lastName: Иванова
+              phone: '+79990000001'
+              password: demo-password
+      responses:
+        '201':
+          description: Ресурс создан. Тело ответа отсутствует.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Phone'
+  /api/auth/login:
+    post:
+      tags:
+        - Вход и регистрация
+      operationId: login
+      summary: Войти
+      description: 'Фронтенд передаёт полученный токен в заголовке Authorization: Bearer <accessToken>.
+        Токен выдаётся сервером. При отсутствии или недействительности токена защищённые операции возвращают
+        401.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            example:
+              phone: '+79990000001'
+              password: demo-password
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                accessToken: example-access-token
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Login'
+  /api/auth/logout:
+    post:
+      tags:
+        - Вход и регистрация
+      operationId: logout
+      summary: Выйти
+      description: Завершает текущую сессию. Этот токен больше не принимается. Ответ 204 без тела.
+      responses:
+        '204':
+          description: Операция выполнена. Тело ответа отсутствует.
+        '401':
+          $ref: '#/components/responses/Auth'
+  /api/dashboard:
+    get:
+      tags:
+        - Главная
+      operationId: getDashboard
+      summary: Открыть главную
+      description: Возвращает свои счета, сумму их остатков и до пяти последних операций. Если кешбэк
+        недоступен, верни 200 с cashback.available = false. В случае недоступности кешбэка поле earnedThisMonth
+        в cashback отсутствует. Остальные данные главной страницы доступны.
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+              examples:
+                available:
+                  value:
+                    totalBalance: '8000.00'
+                    accounts:
+                      - number: '100001'
+                        name: Основной
+                        balance: '8000.00'
+                        primary: true
+                      - number: '100002'
+                        name: На отпуск
+                        balance: '0.00'
+                        primary: false
+                    recentOperations:
+                      - id: op-103
+                        occurredAt: '2026-11-18T12:15:00+03:00'
+                        accountNumber: '100001'
+                        type: PURCHASE
+                        direction: DEBIT
+                        amount: '2000.00'
+                        description: Пятёрочка
+                        categoryCode: SUPERMARKETS
+                      - id: op-100
+                        occurredAt: '2026-11-18T10:00:00+03:00'
+                        accountNumber: '100001'
+                        type: TOP_UP
+                        direction: CREDIT
+                        amount: '10000.00'
+                        description: Пополнение
+                        categoryCode: null
+                    cashback:
+                      available: true
+                      earnedThisMonth: 100
+                unavailable:
+                  value:
+                    totalBalance: '8000.00'
+                    accounts:
+                      - number: '100001'
+                        name: Основной
+                        balance: '8000.00'
+                        primary: true
+                      - number: '100002'
+                        name: На отпуск
+                        balance: '0.00'
+                        primary: false
+                    recentOperations:
+                      - id: op-103
+                        occurredAt: '2026-11-18T12:15:00+03:00'
+                        accountNumber: '100001'
+                        type: PURCHASE
+                        direction: DEBIT
+                        amount: '2000.00'
+                        description: Пятёрочка
+                        categoryCode: SUPERMARKETS
+                      - id: op-100
+                        occurredAt: '2026-11-18T10:00:00+03:00'
+                        accountNumber: '100001'
+                        type: TOP_UP
+                        direction: CREDIT
+                        amount: '10000.00'
+                        description: Пополнение
+                        categoryCode: null
+                    cashback:
+                      available: false
+        '401':
+          $ref: '#/components/responses/Auth'
+  /api/accounts:
+    post:
+      tags:
+        - Счета
+      operationId: openAccount
+      summary: Открыть счёт
+      description: Открывает дополнительный счёт с нулевым балансом.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountName'
+            example:
+              name: На отпуск
+      responses:
+        '201':
+          description: Ресурс создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                number: '100002'
+                name: На отпуск
+                balance: '0.00'
+                primary: false
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+  /api/accounts/{accountNumber}:
+    patch:
+      tags:
+        - Счета
+      operationId: renameAccount
+      summary: Переименовать счёт
+      description: Меняет название своего счёта. Номер и признак основного счёта сохраняются.
+      parameters:
+        - name: accountNumber
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+          description: Номер своего счёта.
+          in: path
+          required: true
+          example: '100001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountName'
+            example:
+              name: На каждый день
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                number: '100001'
+                name: На каждый день
+                balance: '8000.00'
+                primary: true
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          $ref: '#/components/responses/Account'
+  /api/accounts/{accountNumber}/top-ups:
+    post:
+      tags:
+        - Счета
+      operationId: topUp
+      summary: Пополнить счёт
+      description: Пополняет свой счёт виртуальными деньгами. Кешбэк за пополнение не начисляется. В ответах
+        о пополнении и переводах categoryCode равен null.
+      parameters:
+        - name: accountNumber
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+          description: Номер своего счёта.
+          in: path
+          required: true
+          example: '100001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopUp'
+            example:
+              amount: '10000.00'
+      responses:
+        '201':
+          description: Ресурс создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+              example:
+                id: op-100
+                occurredAt: '2026-11-18T10:00:00+03:00'
+                accountNumber: '100001'
+                type: TOP_UP
+                direction: CREDIT
+                amount: '10000.00'
+                description: Пополнение
+                categoryCode: null
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          $ref: '#/components/responses/Account'
+  /api/transfer-recipients/lookup:
+    post:
+      tags:
+        - Переводы
+      operationId: lookupRecipient
+      summary: Найти получателя
+      description: Для подтверждения возвращает имя и первую букву фамилии. Деньги не переводятся. Собственный
+        номер вернёт 400. Неизвестный номер — 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipientLookup'
+            example:
+              phone: '+79990000002'
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recipient'
+              example:
+                firstName: Иван
+                lastNameInitial: П
+        '400':
+          description: Код причины указан в поле code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Invalid:
+                  value:
+                    code: INVALID_REQUEST
+                    message: Проверь поля запроса.
+                SameRecipient:
+                  value:
+                    code: SAME_RECIPIENT
+                    message: Для своих счетов доступен перевод между своими счетами.
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          $ref: '#/components/responses/Recipient'
+  /api/transfers/own:
+    post:
+      tags:
+        - Переводы
+      operationId: transferOwn
+      summary: Перевести между своими счетами
+      description: При успехе верни списание и зачисление. Обе записи и оба изменения баланса выполняются
+        в одной транзакции. При нехватке денег верни 409. Остатки и история обоих счетов сохраняются в
+        прежнем состоянии.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnTransfer'
+            example:
+              fromAccountNumber: '100001'
+              toAccountNumber: '100002'
+              amount: '500.00'
+      responses:
+        '201':
+          description: Ресурс создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferReceipt'
+              example:
+                operations:
+                  - id: op-101
+                    occurredAt: '2026-11-18T12:15:00+03:00'
+                    accountNumber: '100001'
+                    type: TRANSFER
+                    direction: DEBIT
+                    amount: '500.00'
+                    description: Перевод
+                    categoryCode: null
+                  - id: op-102
+                    occurredAt: '2026-11-18T12:15:00+03:00'
+                    accountNumber: '100002'
+                    type: TRANSFER
+                    direction: CREDIT
+                    amount: '500.00'
+                    description: Перевод
+                    categoryCode: null
+        '400':
+          description: Код причины указан в поле code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Invalid:
+                  value:
+                    code: INVALID_REQUEST
+                    message: Проверь поля запроса.
+                SameAccount:
+                  value:
+                    code: SAME_ACCOUNT
+                    message: Выбери два разных счёта.
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          $ref: '#/components/responses/Account'
+        '409':
+          $ref: '#/components/responses/Funds'
+  /api/transfers/by-phone:
+    post:
+      tags:
+        - Переводы
+      operationId: transferByPhone
+      summary: Перевести по телефону
+      description: Зачисляет на основной счёт получателя. Списание и зачисление выполняются атомарно.
+        Отправитель получает свою запись о списании. При нехватке денег верни 409. В ответе ровно одна
+        операция отправителя.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneTransfer'
+            example:
+              fromAccountNumber: '100001'
+              recipientPhone: '+79990000002'
+              amount: '500.00'
+      responses:
+        '201':
+          description: Ресурс создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferReceipt'
+              example:
+                operations:
+                  - id: op-101
+                    occurredAt: '2026-11-18T12:15:00+03:00'
+                    accountNumber: '100001'
+                    type: TRANSFER
+                    direction: DEBIT
+                    amount: '500.00'
+                    description: Перевод
+                    categoryCode: null
+        '400':
+          description: Код причины указан в поле code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Invalid:
+                  value:
+                    code: INVALID_REQUEST
+                    message: Проверь поля запроса.
+                SameRecipient:
+                  value:
+                    code: SAME_RECIPIENT
+                    message: Для своих счетов доступен перевод между своими счетами.
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          description: Код причины указан в поле code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Account:
+                  value:
+                    code: ACCOUNT_NOT_FOUND
+                    message: Счёт не найден или недоступен.
+                Recipient:
+                  value:
+                    code: RECIPIENT_NOT_FOUND
+                    message: Получатель не найден.
+        '409':
+          $ref: '#/components/responses/Funds'
+  /api/catalog:
+    get:
+      tags:
+        - Платежи
+      operationId: getCatalog
+      summary: Открыть каталог
+      description: Возвращает восемь категорий и организации с привязкой к категории.
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Catalog'
+              example:
+                categories:
+                  - code: SUPERMARKETS
+                    name: Супермаркеты
+                  - code: RESTAURANTS
+                    name: Рестораны
+                  - code: TRANSPORT
+                    name: Транспорт
+                  - code: GAS_STATIONS
+                    name: АЗС
+                  - code: CLOTHING
+                    name: Одежда
+                  - code: SPORTS
+                    name: Спорт
+                  - code: ENTERTAINMENT
+                    name: Развлечения
+                  - code: PHARMACIES
+                    name: Аптеки
+                organizations:
+                  - id: org-1
+                    categoryCode: SUPERMARKETS
+                    name: Пятёрочка
+                  - id: org-2
+                    categoryCode: RESTAURANTS
+                    name: Кафе у парка
+                  - id: org-3
+                    categoryCode: TRANSPORT
+                    name: Городской транспорт
+                  - id: org-4
+                    categoryCode: GAS_STATIONS
+                    name: Заправка Север
+                  - id: org-5
+                    categoryCode: CLOTHING
+                    name: Линия
+                  - id: org-6
+                    categoryCode: SPORTS
+                    name: Спорт рядом
+                  - id: org-7
+                    categoryCode: ENTERTAINMENT
+                    name: Киноцентр
+                  - id: org-8
+                    categoryCode: PHARMACIES
+                    name: Аптека рядом
+        '401':
+          $ref: '#/components/responses/Auth'
+  /api/purchases:
+    post:
+      tags:
+        - Платежи
+      operationId: createPurchase
+      summary: Оплатить покупку
+      description: Категорию определяет банк по организации. Успешный ответ содержит банковскую операцию.
+        Кешбэк начисляется асинхронно. При нехватке средств верни 409, не списывай деньги и не публикуй
+        событие. При остановленном Cashback Service покупка проходит.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+            example:
+              accountNumber: '100001'
+              organizationId: org-1
+              amount: '2000.00'
+      responses:
+        '201':
+          description: Ресурс создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+              example:
+                id: op-103
+                occurredAt: '2026-11-18T12:15:00+03:00'
+                accountNumber: '100001'
+                type: PURCHASE
+                direction: DEBIT
+                amount: '2000.00'
+                description: Пятёрочка
+                categoryCode: SUPERMARKETS
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          description: Код причины указан в поле code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                Account:
+                  value:
+                    code: ACCOUNT_NOT_FOUND
+                    message: Счёт не найден или недоступен.
+                Organization:
+                  value:
+                    code: ORGANIZATION_NOT_FOUND
+                    message: Организация не найдена.
+        '409':
+          $ref: '#/components/responses/Funds'
+  /api/operations:
+    get:
+      tags:
+        - История операций
+      operationId: listOperations
+      summary: Посмотреть историю операций
+      description: Фильтры применяются вместе к операциям текущего пользователя. Сортировка от новых к
+        старым, с постоянным порядком при совпадении времени. Даты включительные по Москве. При указании
+        обеих дат from не позже to. Фильтр по категории включает только покупки. Пустая страница содержит
+        пустой items. totalItems — число всех совпадений, в том числе за пределами текущей страницы.
+      parameters:
+        - name: accountNumber
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+          description: Свой счёт.
+          in: query
+          required: false
+          example: '100001'
+        - name: from
+          schema:
+            type: string
+            format: date
+          description: Начало периода.
+          in: query
+          required: false
+          example: '2026-11-01'
+        - name: to
+          schema:
+            type: string
+            format: date
+          description: Конец периода.
+          in: query
+          required: false
+          example: '2026-11-30'
+        - name: type
+          schema:
+            $ref: '#/components/schemas/OperationType'
+          description: Тип записи.
+          in: query
+          required: false
+          example: PURCHASE
+        - name: categoryCode
+          schema:
+            $ref: '#/components/schemas/CategoryCode'
+          description: Категория покупки.
+          in: query
+          required: false
+          example: SUPERMARKETS
+        - name: page
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Номер страницы с нуля.
+          in: query
+          required: false
+          example: 0
+        - name: size
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Размер страницы.
+          in: query
+          required: false
+          example: 20
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+              examples:
+                matching:
+                  value:
+                    items:
+                      - id: op-103
+                        occurredAt: '2026-11-18T12:15:00+03:00'
+                        accountNumber: '100001'
+                        type: PURCHASE
+                        direction: DEBIT
+                        amount: '2000.00'
+                        description: Пятёрочка
+                        categoryCode: SUPERMARKETS
+                    page: 0
+                    size: 20
+                    totalItems: 1
+                empty:
+                  value:
+                    items: []
+                    page: 0
+                    size: 20
+                    totalItems: 0
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+        '404':
+          $ref: '#/components/responses/Account'
+  /api/cashback:
+    get:
+      tags:
+        - Кешбэк
+      operationId: getCashback
+      summary: Посмотреть кешбэк
+      description: Сводка текущего месяца определяется по Москве. История начислений отсортирована от
+        новых к старым по времени покупки. Пустой selectedCategories означает, что выбор ещё доступен.
+        История включает начисления за все месяцы. Ставка и месяц определяются по времени покупки, остаток
+        лимита расходуется по порядку обработки.
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cashback'
+              examples:
+                selected:
+                  value:
+                    month: 2026-11
+                    selectedCategories:
+                      - SUPERMARKETS
+                      - TRANSPORT
+                      - SPORTS
+                    earnedAllTime: 129
+                    earnedThisMonth: 129
+                    remainingMonthlyLimit: 2871
+                    accruals:
+                      - purchasedAt: '2026-11-18T12:15:00+03:00'
+                        organizationName: Пятёрочка
+                        purchaseAmount: '2000.00'
+                        ratePercent: 5
+                        bonuses: 100
+                      - purchasedAt: '2026-11-17T19:00:00+03:00'
+                        organizationName: Кафе у парка
+                        purchaseAmount: '999.00'
+                        ratePercent: 1
+                        bonuses: 9
+                      - purchasedAt: '2026-11-15T12:00:00+03:00'
+                        organizationName: Пятёрочка
+                        purchaseAmount: '2000.00'
+                        ratePercent: 1
+                        bonuses: 20
+                beforeSelection:
+                  value:
+                    month: 2026-11
+                    selectedCategories: []
+                    earnedAllTime: 20
+                    earnedThisMonth: 20
+                    remainingMonthlyLimit: 2980
+                    accruals:
+                      - purchasedAt: '2026-11-15T12:00:00+03:00'
+                        organizationName: Пятёрочка
+                        purchaseAmount: '2000.00'
+                        ratePercent: 1
+                        bonuses: 20
+                newMonth:
+                  value:
+                    month: 2026-12
+                    selectedCategories: []
+                    earnedAllTime: 129
+                    earnedThisMonth: 0
+                    remainingMonthlyLimit: 3000
+                    accruals:
+                      - purchasedAt: '2026-11-18T12:15:00+03:00'
+                        organizationName: Пятёрочка
+                        purchaseAmount: '2000.00'
+                        ratePercent: 5
+                        bonuses: 100
+                      - purchasedAt: '2026-11-17T19:00:00+03:00'
+                        organizationName: Кафе у парка
+                        purchaseAmount: '999.00'
+                        ratePercent: 1
+                        bonuses: 9
+                      - purchasedAt: '2026-11-15T12:00:00+03:00'
+                        organizationName: Пятёрочка
+                        purchaseAmount: '2000.00'
+                        ratePercent: 1
+                        bonuses: 20
+        '401':
+          $ref: '#/components/responses/Auth'
+        '503':
+          $ref: '#/components/responses/Cashback'
+  /api/cashback/categories:
+    post:
+      tags:
+        - Кешбэк
+      operationId: selectCashbackCategories
+      summary: Выбрать категории кешбэка
+      description: Подтверждает ровно три разные категории на текущий месяц по Москве. Ставка 5% действует
+        с момента подтверждения до конца месяца.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashbackSelection'
+            example:
+              categoryCodes:
+                - SUPERMARKETS
+                - TRANSPORT
+                - SPORTS
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cashback'
+              example:
+                month: 2026-11
+                selectedCategories:
+                  - SUPERMARKETS
+                  - TRANSPORT
+                  - SPORTS
+                earnedAllTime: 20
+                earnedThisMonth: 20
+                remainingMonthlyLimit: 2980
+                accruals:
+                  - purchasedAt: '2026-11-15T12:00:00+03:00'
+                    organizationName: Пятёрочка
+                    purchaseAmount: '2000.00'
+                    ratePercent: 1
+                    bonuses: 20
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Auth'
+        '409':
+          $ref: '#/components/responses/Selected'
+        '503':
+          $ref: '#/components/responses/Cashback'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Money:
+      type: string
+      pattern: ^(0|[1-9][0-9]*)\.[0-9]{2}$
+      description: Рубли строкой с двумя знаками после точки.
+    PositiveMoney:
+      type: string
+      pattern: ^(0|[1-9][0-9]*)\.[0-9]{2}$
+      description: Рубли строкой с двумя знаками после точки.
+      not:
+        const: '0.00'
+    AccountNumber:
+      type: string
+      pattern: ^[0-9]+$
+      description: Номер счёта как строка с сохранением начальных нулей.
+    CategoryCode:
+      type: string
+      enum:
+        - SUPERMARKETS
+        - RESTAURANTS
+        - TRANSPORT
+        - GAS_STATIONS
+        - CLOTHING
+        - SPORTS
+        - ENTERTAINMENT
+        - PHARMACIES
+    OperationType:
+      type: string
+      enum:
+        - TOP_UP
+        - TRANSFER
+        - PURCHASE
+    Registration:
+      type: object
+      required:
+        - firstName
+        - lastName
+        - phone
+        - password
+      properties:
+        firstName:
+          type: string
+          pattern: \S
+        lastName:
+          type: string
+          pattern: \S
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: Номер с кодом страны без пробелов.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+          format: password
+    Credentials:
+      type: object
+      required:
+        - phone
+        - password
+      properties:
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: Номер с кодом страны без пробелов.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+          format: password
+    Session:
+      type: object
+      required:
+        - accessToken
+      properties:
+        accessToken:
+          type: string
+          pattern: \S
+    Account:
+      type: object
+      required:
+        - number
+        - name
+        - balance
+        - primary
+      properties:
+        number:
+          $ref: '#/components/schemas/AccountNumber'
+        name:
+          type: string
+          pattern: \S
+        balance:
+          $ref: '#/components/schemas/Money'
+        primary:
+          type: boolean
+          description: true для основного счёта, false для дополнительного.
+    AccountName:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          pattern: \S
+    TopUp:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+    RecipientLookup:
+      type: object
+      required:
+        - phone
+      properties:
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: Номер с кодом страны без пробелов.
+    Recipient:
+      type: object
+      required:
+        - firstName
+        - lastNameInitial
+      properties:
+        firstName:
+          type: string
+          pattern: \S
+        lastNameInitial:
+          type: string
+          minLength: 1
+          maxLength: 1
+    OwnTransfer:
+      type: object
+      required:
+        - fromAccountNumber
+        - toAccountNumber
+        - amount
+      properties:
+        fromAccountNumber:
+          $ref: '#/components/schemas/AccountNumber'
+        toAccountNumber:
+          $ref: '#/components/schemas/AccountNumber'
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+    PhoneTransfer:
+      type: object
+      required:
+        - fromAccountNumber
+        - recipientPhone
+        - amount
+      properties:
+        fromAccountNumber:
+          $ref: '#/components/schemas/AccountNumber'
+        recipientPhone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: Номер с кодом страны без пробелов.
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+    Category:
+      type: object
+      required:
+        - code
+        - name
+      properties:
+        code:
+          $ref: '#/components/schemas/CategoryCode'
+        name:
+          type: string
+          pattern: \S
+    Organization:
+      type: object
+      required:
+        - id
+        - name
+        - categoryCode
+      properties:
+        id:
+          type: string
+          pattern: \S
+        name:
+          type: string
+          pattern: \S
+        categoryCode:
+          $ref: '#/components/schemas/CategoryCode'
+    Catalog:
+      type: object
+      required:
+        - categories
+        - organizations
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        organizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+    Purchase:
+      type: object
+      required:
+        - accountNumber
+        - organizationId
+        - amount
+      properties:
+        accountNumber:
+          $ref: '#/components/schemas/AccountNumber'
+        organizationId:
+          type: string
+          pattern: \S
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+    Operation:
+      type: object
+      required:
+        - id
+        - occurredAt
+        - accountNumber
+        - type
+        - direction
+        - amount
+        - description
+        - categoryCode
+      properties:
+        id:
+          type: string
+          pattern: \S
+        occurredAt:
+          type: string
+          format: date-time
+          description: Момент операции со смещением или Z. Сервер может вернуть эквивалентное время в
+            UTC.
+        accountNumber:
+          $ref: '#/components/schemas/AccountNumber'
+        type:
+          $ref: '#/components/schemas/OperationType'
+        direction:
+          type: string
+          enum:
+            - DEBIT
+            - CREDIT
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: Положительная сумма. Списание или зачисление определяются полем direction.
+        description:
+          type: string
+          pattern: \S
+        categoryCode:
+          anyOf:
+            - $ref: '#/components/schemas/CategoryCode'
+            - type: 'null'
+          description: Категория организации для PURCHASE, null для TOP_UP и TRANSFER.
+    TransferReceipt:
+      type: object
+      required:
+        - operations
+      properties:
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+          minItems: 1
+          maxItems: 2
+    OperationPage:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+          description: Число записей после применения фильтров до разбивки на страницы.
+    CashbackSummary:
+      oneOf:
+        - type: object
+          required:
+            - available
+            - earnedThisMonth
+          properties:
+            available:
+              const: true
+            earnedThisMonth:
+              type: integer
+              minimum: 0
+              maximum: 3000
+        - type: object
+          required:
+            - available
+          properties:
+            available:
+              const: false
+          not:
+            required:
+              - earnedThisMonth
+    Dashboard:
+      type: object
+      required:
+        - totalBalance
+        - accounts
+        - recentOperations
+        - cashback
+      properties:
+        totalBalance:
+          $ref: '#/components/schemas/Money'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+        recentOperations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+          maxItems: 5
+        cashback:
+          $ref: '#/components/schemas/CashbackSummary'
+    CashbackSelection:
+      type: object
+      required:
+        - categoryCodes
+      properties:
+        categoryCodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryCode'
+          minItems: 3
+          maxItems: 3
+          uniqueItems: true
+    CashbackAccrual:
+      type: object
+      required:
+        - purchasedAt
+        - organizationName
+        - purchaseAmount
+        - ratePercent
+        - bonuses
+      properties:
+        purchasedAt:
+          type: string
+          format: date-time
+          description: Момент покупки со смещением или Z, по которому определяется ставка и месяц.
+        organizationName:
+          type: string
+          pattern: \S
+        purchaseAmount:
+          $ref: '#/components/schemas/PositiveMoney'
+        ratePercent:
+          type: integer
+          enum:
+            - 1
+            - 5
+        bonuses:
+          type: integer
+          minimum: 0
+          maximum: 3000
+    Cashback:
+      type: object
+      required:
+        - month
+        - selectedCategories
+        - earnedAllTime
+        - earnedThisMonth
+        - remainingMonthlyLimit
+        - accruals
+      properties:
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+          description: Текущий календарный месяц по Москве (Europe/Moscow), YYYY-MM.
+        selectedCategories:
+          oneOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/CategoryCode'
+              maxItems: 0
+            - type: array
+              items:
+                $ref: '#/components/schemas/CategoryCode'
+              minItems: 3
+              maxItems: 3
+              uniqueItems: true
+          description: Пустой массив до первого выбора в месяце, иначе три выбранные категории.
+        earnedAllTime:
+          type: integer
+          minimum: 0
+        earnedThisMonth:
+          type: integer
+          minimum: 0
+          maximum: 3000
+          description: Начисления за покупки текущего месяца.
+        remainingMonthlyLimit:
+          type: integer
+          minimum: 0
+          maximum: 3000
+          description: 3000 минус earnedThisMonth.
+        accruals:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashbackAccrual'
+          description: Начисления за всё время от новых к старым по времени покупки, включая нулевые начисления
+            при исчерпанном лимите.
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          pattern: \S
+          enum:
+            - INVALID_REQUEST
+            - SAME_ACCOUNT
+            - SAME_RECIPIENT
+            - INVALID_CREDENTIALS
+            - UNAUTHORIZED
+            - ACCOUNT_NOT_FOUND
+            - RECIPIENT_NOT_FOUND
+            - ORGANIZATION_NOT_FOUND
+            - PHONE_ALREADY_REGISTERED
+            - INSUFFICIENT_FUNDS
+            - CATEGORIES_ALREADY_SELECTED
+            - CASHBACK_UNAVAILABLE
+          description: Машиночитаемый код ошибки.
+        message:
+          type: string
+          pattern: \S
+          description: Сообщение для пользователя. Его текст может отличаться от примеров.
+  responses:
+    Invalid:
+      description: Некорректный JSON, параметры или поля запроса.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_REQUEST
+            message: Проверь поля запроса.
+    SameAccount:
+      description: Выбери два разных счёта.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SAME_ACCOUNT
+            message: Выбери два разных счёта.
+    SameRecipient:
+      description: Для своих счетов доступен перевод между своими счетами.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SAME_RECIPIENT
+            message: Для своих счетов доступен перевод между своими счетами.
+    Login:
+      description: Неверный телефон или пароль.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_CREDENTIALS
+            message: Неверный телефон или пароль.
+    Auth:
+      description: Токен отсутствует, недействителен или сессия завершена.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHORIZED
+            message: Войди в приложение.
+    Account:
+      description: Счёт отсутствует или принадлежит другому пользователю. В обоих случаях 404.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ACCOUNT_NOT_FOUND
+            message: Счёт не найден или недоступен.
+    Recipient:
+      description: Получатель не найден.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: RECIPIENT_NOT_FOUND
+            message: Получатель не найден.
+    Organization:
+      description: Организация не найдена.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ORGANIZATION_NOT_FOUND
+            message: Организация не найдена.
+    Phone:
+      description: Телефон уже зарегистрирован.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: PHONE_ALREADY_REGISTERED
+            message: Телефон уже зарегистрирован.
+    Funds:
+      description: На счёте недостаточно денег.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INSUFFICIENT_FUNDS
+            message: На счёте недостаточно денег.
+    Selected:
+      description: Категории в этом месяце уже выбраны.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: CATEGORIES_ALREADY_SELECTED
+            message: Категории в этом месяце уже выбраны.
+    Cashback:
+      description: Кешбэк временно недоступен.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: CASHBACK_UNAVAILABLE
+            message: Кешбэк временно недоступен.
